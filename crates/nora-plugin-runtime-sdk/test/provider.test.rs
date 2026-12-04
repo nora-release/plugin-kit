@@ -18,11 +18,16 @@ impl Provider for Acme {
     async fn sign_in(&self, request: SignIn) -> Result<Step, RpcError> {
         if request.way == "key" {
             let key = request.inputs.get("key").cloned().unwrap_or_default();
-            return Ok(Step::Account(Account {
-                name: "key".into(),
-                credentials: json!({"token": key}),
-                expires_at: None,
-            }));
+            let id = request
+                .question
+                .accounts()?
+                .save(Account {
+                    name: "key".into(),
+                    credentials: json!({"token": key}),
+                    expires_at: None,
+                })
+                .await?;
+            return Ok(Step::SignedIn(id));
         }
         Ok(Step::Open {
             url: "https://login.acme.test".into(),
@@ -35,11 +40,23 @@ impl Provider for Acme {
         if request.code.is_empty() {
             return Ok(Step::Waiting);
         }
-        Ok(Step::Account(Account {
-            name: "ada@acme.test".into(),
-            credentials: json!({"token": request.code}),
-            expires_at: Some(rfc3339(UNIX_EPOCH + Duration::from_secs(86_400))),
-        }))
+        let accounts = request.question.accounts()?;
+        let id = accounts
+            .save(Account {
+                name: "ada@acme.test".into(),
+                credentials: json!({"token": request.code}),
+                expires_at: Some(rfc3339(UNIX_EPOCH + Duration::from_secs(86_400))),
+            })
+            .await?;
+        assert_eq!(accounts.list().await?.len(), 2);
+        Ok(Step::SignedIn(id))
+    }
+
+    async fn refresh(&self, question: Question) -> Result<(), RpcError> {
+        let token = question.credentials::<Credentials>()?.token;
+        question
+            .renew(json!({"token": format!("{token}+1")}), None)
+            .await
     }
 
     async fn models(&self, question: Question) -> Result<Vec<Model>, RpcError> {
@@ -76,16 +93,17 @@ impl Provider for Acme {
         Ok(FetchHead {
             status: 201,
             headers: [("content-type".into(), "text/plain".into())].into(),
-            ..FetchHead::default()
         })
     }
 }
 
-/// The router's side of the pipe: JSON lines in and out.
+/// The host's side of the pipe: JSON lines in and out, and the accounts
+/// it keeps for the plugin.
 struct Host {
     writer: DuplexStream,
     lines: Lines<BufReader<DuplexStream>>,
     next: u64,
+    accounts: Vec<Value>,
 }
 
 impl Host {
@@ -102,11 +120,13 @@ impl Host {
             writer,
             lines: BufReader::new(reader).lines(),
             next: 0,
+            accounts: Vec::new(),
         };
         let result = host
             .call(
                 INITIALIZE,
-                json!({"protocolVersion": 2, "pluginId": "example.acme", "streamWindow": 65536}),
+                json!({"protocolVersion": 2, "pluginId": "example.acme", "streamWindow": 65536,
+                       "grantedServices": [ACCOUNTS_SERVICE]}),
             )
             .await
             .unwrap();
@@ -132,6 +152,10 @@ impl Host {
             .await;
         loop {
             let frame = self.frame().await;
+            if frame["method"] == CALL_SERVICE {
+                self.keep_accounts(&frame).await;
+                continue;
+            }
             if frame["id"] == id {
                 return match frame.get("error") {
                     Some(error) => Err(error.clone()),
@@ -139,6 +163,42 @@ impl Host {
                 };
             }
         }
+    }
+
+    /// Answers the plugin's `ai.provider.accounts` calls as Nora would.
+    async fn keep_accounts(&mut self, frame: &Value) {
+        let params = &frame["params"];
+        assert_eq!(params["service"], ACCOUNTS_SERVICE);
+        let arguments = &params["arguments"];
+        assert_eq!(arguments["provider"], "acme");
+        let position = |accounts: &[Value], key: &str| {
+            accounts
+                .iter()
+                .position(|account| account[key] == arguments[key])
+        };
+        let result = match params["method"].as_str().unwrap() {
+            "accounts/list" => Value::Array(self.accounts.clone()),
+            "accounts/save" => {
+                let index = position(&self.accounts, "name").unwrap_or_else(|| {
+                    let id = format!("a{}", self.accounts.len() + 1);
+                    self.accounts.push(json!({"id": id}));
+                    self.accounts.len() - 1
+                });
+                let account = &mut self.accounts[index];
+                for key in ["name", "credentials", "expiresAt"] {
+                    account[key] = arguments[key].clone();
+                }
+                json!({"id": account["id"]})
+            }
+            "accounts/update" => {
+                let index = position(&self.accounts, "id").unwrap();
+                self.accounts[index]["credentials"] = arguments["credentials"].clone();
+                json!({})
+            }
+            method => panic!("unexpected {method}"),
+        };
+        self.send(json!({"jsonrpc": "2.0", "id": frame["id"], "result": result}))
+            .await;
     }
 
     async fn ask(&mut self, method: &str, arguments: Value) -> Result<Value, Value> {
@@ -160,10 +220,8 @@ async fn sign_ins_answer_the_steps_the_router_reads() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        key,
-        json!({"account": {"name": "key", "credentials": {"token": "sk-1"}}})
-    );
+    assert_eq!(key, json!({"account": "a1"}));
+    assert_eq!(host.accounts[0]["credentials"], json!({"token": "sk-1"}));
 
     let open = host
         .ask(
@@ -191,7 +249,18 @@ async fn sign_ins_answer_the_steps_the_router_reads() {
         )
         .await
         .unwrap();
-    assert_eq!(done["account"]["expiresAt"], "1970-01-02T00:00:00Z");
+    assert_eq!(done, json!({"account": "a2"}));
+    assert_eq!(host.accounts[1]["expiresAt"], "1970-01-02T00:00:00Z");
+
+    let renewed = host
+        .ask(
+            "provider/refresh",
+            json!({"provider": "acme", "account": "a2", "credentials": {"token": "t1"}}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(renewed, Value::Null);
+    assert_eq!(host.accounts[1]["credentials"], json!({"token": "t1+1"}));
 }
 
 #[tokio::test]

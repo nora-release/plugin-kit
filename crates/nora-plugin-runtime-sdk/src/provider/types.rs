@@ -2,22 +2,30 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use super::Accounts;
 use crate::protocol::RpcError;
 use crate::streams::{StreamReader, StreamWriter};
 
-/// What every question carries: the provider asked about, the account's
-/// credentials as the plugin gave them (none while signing in), the user's
-/// switches and the proxy to go through.
+/// What every question carries: the provider asked about, the account asked
+/// about with its credentials as the plugin saved them (none while signing
+/// in), the user's switches and the proxy to go through.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Question {
     pub provider: String,
+    /// The id of the account asked about, as [`Accounts::save`] answered it.
+    #[serde(default)]
+    pub account: Option<String>,
     #[serde(default)]
     pub credentials: Option<Value>,
     #[serde(default)]
     pub options: BTreeMap<String, bool>,
     #[serde(default)]
     pub proxy: Option<String>,
+    /// The provider's accounts in the host's database, which the SDK fills
+    /// in as the question is read; [`Question::accounts`] reaches them.
+    #[serde(skip)]
+    pub accounts: Option<Accounts>,
 }
 
 impl Question {
@@ -29,6 +37,27 @@ impl Question {
             .ok_or_else(|| RpcError::invalid_params("The question carries no credentials"))?;
         serde_json::from_value(credentials)
             .map_err(|error| RpcError::invalid_params(format!("Unreadable credentials: {error}")))
+    }
+
+    /// The provider's accounts, saved in the host's database.
+    pub fn accounts(&self) -> Result<&Accounts, RpcError> {
+        self.accounts
+            .as_ref()
+            .ok_or_else(|| RpcError::new(-32603, "The question came without the host's accounts"))
+    }
+
+    /// Saves the account asked about with its credentials renewed or
+    /// rotated.
+    pub async fn renew(
+        &self,
+        credentials: Value,
+        expires_at: Option<String>,
+    ) -> Result<(), RpcError> {
+        let id = self
+            .account
+            .as_deref()
+            .ok_or_else(|| RpcError::invalid_params("The question names no account"))?;
+        self.accounts()?.update(id, credentials, expires_at).await
     }
 
     /// Whether the user turned the switch named on.
@@ -74,8 +103,8 @@ pub enum Step {
     /// One more thing for the user to fill in, answered as the `code` of
     /// `provider/signin/finish`.
     Ask { session: String, ask: Ask },
-    /// Signed in.
-    Account(Account),
+    /// Signed in: the id of the account saved with [`Accounts::save`].
+    SignedIn(String),
     /// The user isn't done yet.
     Waiting,
 }
@@ -96,7 +125,7 @@ impl Serialize for Step {
                 map.serialize_entry("session", session)?;
                 map.serialize_entry("ask", ask)?;
             }
-            Self::Account(account) => map.serialize_entry("account", account)?,
+            Self::SignedIn(account) => map.serialize_entry("account", account)?,
             Self::Waiting => map.serialize_entry("waiting", &true)?,
         }
         map.end()
@@ -112,29 +141,6 @@ pub struct Ask {
     pub secret: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
-}
-
-/// An account signed in. The router keeps `credentials` and hands them
-/// back with every question about the account; the plugin keeps nothing.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Account {
-    /// How the account shows, an email usually; unique per provider.
-    pub name: String,
-    pub credentials: Value,
-    /// When the credentials expire (RFC 3339): the router asks
-    /// `provider/refresh` shortly before.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<String>,
-}
-
-/// `provider/refresh`'s answer: the credentials renewed.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Renewed {
-    pub credentials: Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<String>,
 }
 
 /// A model an account can use. Only `id` is needed; the router fills in the
@@ -219,18 +225,14 @@ pub struct Fetch {
     pub response: StreamWriter,
 }
 
-/// `provider/fetch`'s answer: the response's status and headers, and the
-/// account's credentials when sending rotated them.
+/// `provider/fetch`'s answer: the response's status and headers. Credentials
+/// sending rotated are saved with [`Question::renew`] before answering.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchHead {
     pub status: u16,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub headers: BTreeMap<String, String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub credentials: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<String>,
 }
 
 /// `provider/usage`'s answer: how much of its allowance an account used.
