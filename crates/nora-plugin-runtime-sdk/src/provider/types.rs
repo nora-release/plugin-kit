@@ -22,8 +22,10 @@ pub struct Question {
     pub options: BTreeMap<String, bool>,
     #[serde(default)]
     pub proxy: Option<String>,
+    /// The provider's accounts in the host's database, which the SDK fills
+    /// in as the question is read; [`Question::accounts`] reaches them.
     #[serde(skip)]
-    pub(crate) accounts: Option<Accounts>,
+    pub accounts: Option<Accounts>,
 }
 
 impl Question {
