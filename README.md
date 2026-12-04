@@ -94,7 +94,7 @@ turn.
 
 ## Provider plugins
 
-A plugin that adds a model provider runs in Nora's router and answers the
+A plugin that adds a model provider runs in Nora and answers the
 service `ai.provider`: sign in, renew, list models, connect or send a
 request, read usage, check in. In Rust, implement
 `nora_plugin_runtime_sdk::provider::Provider` for the questions the
@@ -127,11 +127,23 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-The router keeps every account's credentials and hands them back with
-each question; `provider::sign_in_needed` and `provider::rate_limited` are
-the errors it acts on. The manifest, and what each question means, are in
-Nora's `docs/provider-plugins.md`; `provider/fetch` uses protocol 2's
-streams.
+Nora keeps every account in its own database, and the plugin reads and
+writes them through the host service `ai.provider.accounts`, which Nora
+grants every provider plugin for the providers it declares:
+
+| Method | Arguments | Answer |
+|--------|-----------|--------|
+| `accounts/list` | `provider` | `[{id, name, credentials, expiresAt?}]` |
+| `accounts/save` | `provider`, `name`, `credentials`, `expiresAt?` | `{id}`; an account of the same name is replaced |
+| `accounts/update` | `provider`, `id`, `credentials`, `expiresAt?` | `{}` |
+| `accounts/remove` | `provider`, `id` | `{}` |
+
+In Rust they are `question.accounts()`. A sign-in saves its account and
+answers `Step::SignedIn(id)`; `provider/refresh`, and a `provider/fetch`
+that rotated the credentials, save them with `question.renew(..)`. Every
+question about an account carries its `account` id and its `credentials`
+as saved. `provider::sign_in_needed` and `provider::rate_limited` are the
+errors Nora acts on; `provider/fetch` uses protocol 2's streams.
 
 ## Rules for `apply`
 
