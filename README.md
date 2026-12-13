@@ -14,6 +14,7 @@ that use it.
 | [`nora-plugin-runtime-sdk`](crates/nora-plugin-runtime-sdk) | Write a process plugin in Rust |
 | [`sdk-go`](sdk-go) | Write a process plugin in Go (`github.com/nora-release/plugin-kit/sdk-go`) |
 | [`sdk-swift`](sdk-swift) | Write a process plugin in Swift |
+| [`NoraPluginKit`](Sources/NoraPluginKit) | Write a native plugin with its own interface in Swift (the package at the repository's root) |
 
 ## The model
 
@@ -150,6 +151,23 @@ errors Nora acts on; `provider/fetch` uses protocol 2's streams.
 All lifecycle transitions run on one driver task, one at a time. `apply` runs
 on it, so it may provide services and mount children, but must never wait for
 another plugin to become active.
+
+## Native interface plugins
+
+A native plugin is an app extension (ExtensionKit) written with
+`NoraPluginKit`. Its `nora-plugin.json` (see
+[`nora-plugin.schema.json`](nora-plugin.schema.json)) declares the panels it
+draws, and each panel's `placement` says where Nora shows it:
+
+| `placement` | Where |
+| --- | --- |
+| `navigation` (default) | A page in the main window's navigation on the left |
+| `sidebar` | A button on the chat's tool dock on the right, opening the panel as a workspace tab beside the conversation, with Nora's own terminal, files, Git and browser |
+| `settings` | A page of Nora's settings |
+
+`order` places a panel among the others of its placement, smaller first; it
+defaults to 1000, after Nora's own. `Examples/NativePlugin` and
+`templates/author` show a whole plugin.
 
 ## Not here yet
 

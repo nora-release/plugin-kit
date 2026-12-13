@@ -21,6 +21,7 @@ test-go:
 test-swift:
 ifeq ($(shell uname -s),Darwin)
 	$(SWIFT) test --package-path sdk-swift --no-parallel
+	$(SWIFT) test --no-parallel
 endif
 
 example:
