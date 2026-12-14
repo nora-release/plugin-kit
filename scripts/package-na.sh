@@ -66,6 +66,14 @@ if [[ -n "$application" ]]; then
     mkdir -p "$app/Contents/MacOS" "$appex/Contents/MacOS"
     cp "$shell_bin/NoraPluginShell" "$app/Contents/MacOS/NoraPluginShell"
     cp "$pages_bin/$pages_product" "$appex/Contents/MacOS/$pages_product"
+    # macOS draws a program in the look of the SDK it says it was built with;
+    # a toolchain other than Xcode's (swiftly's) writes the minimum system
+    # there, so the pages would draw as on that older system. Each binary
+    # names the SDK it was built against.
+    sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
+    for binary in "$app/Contents/MacOS/NoraPluginShell" "$appex/Contents/MacOS/$pages_product"; do
+        vtool -set-build-version macos 14.0 "$sdk_version" -replace -output "$binary" "$binary" 2>/dev/null
+    done
     bundle_version="${version%%[-+]*}"
     info() { # path identifier executable type [extra plist keys]
         cat > "$1" <<PLIST
