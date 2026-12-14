@@ -142,8 +142,15 @@ func add(ctx context.Context, title string) (item, error) {
 	return item{ID: result.Results[0].Rows[0].ID, Title: title}, nil
 }
 
+// execute writes the list, then tells the plugin's pages it changed, so a
+// to-do the agent adds shows in the sidebar at once.
 func execute(ctx context.Context, statements ...statement) (json.RawMessage, error) {
-	return plugin.CallService(ctx, "nora.storage", "execute", map[string]any{"statements": statements})
+	answer, err := plugin.CallService(ctx, "nora.storage", "execute", map[string]any{"statements": statements})
+	if err != nil {
+		return nil, err
+	}
+	_ = plugin.PagesChanged(ctx, "items")
+	return answer, nil
 }
 
 func done(_ json.RawMessage, err error) (json.RawMessage, error) {

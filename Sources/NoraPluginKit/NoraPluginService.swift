@@ -61,6 +61,14 @@ private final class NoraPluginEndpoint: NSObject, NoraPluginExtensionXPC, Sendab
                     try theme.validate()
                     await MainActor.run { NoraThemeStore.shared.update(theme) }
                     response = try NoraPluginResponse(result: true)
+                case NoraProcessChange.method:
+                    guard readiness.isReady else {
+                        throw NoraPluginValidationError.invalid("connection", "Nora has not completed authentication")
+                    }
+                    let change = try request.parameters(as: NoraProcessChange.self)
+                    try change.validate()
+                    await MainActor.run { NoraProcessChanges.shared.record(change) }
+                    response = try NoraPluginResponse(result: true)
                 default:
                     guard readiness.isReady else {
                         throw NoraPluginValidationError.invalid("connection", "Nora has not completed authentication")

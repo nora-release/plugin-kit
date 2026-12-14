@@ -42,10 +42,14 @@ private struct TodoScenes: AppExtensionScene {
 
     @AppExtensionSceneBuilder var body: some AppExtensionScene {
         PrimitiveAppExtensionScene(id: TodoPages.listPanel, content: {
-            TodoListView(model: model).noraTheme()
+            TodoListView(model: model)
+                .noraTheme()
+                .onNoraProcessChange { _ in Task { await model.reload() } }
         }, onConnection: { service.accept(connection: $0) })
         PrimitiveAppExtensionScene(id: TodoPages.settingsPanel, content: {
-            TodoSettingsView(model: model).noraTheme()
+            TodoSettingsView(model: model)
+                .noraTheme()
+                .onNoraProcessChange { _ in Task { await model.reload() } }
         }, onConnection: { service.accept(connection: $0) })
     }
 }

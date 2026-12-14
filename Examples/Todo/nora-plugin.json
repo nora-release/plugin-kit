@@ -9,7 +9,7 @@
     "entry": "bin/todo"
   },
   "scope": "session",
-  "inject": ["nora.storage"],
+  "inject": ["nora.storage", "nora.pages"],
   "provides": ["com.nora.example.todo"],
   "storage": {
     "migrations": "db/todo"
