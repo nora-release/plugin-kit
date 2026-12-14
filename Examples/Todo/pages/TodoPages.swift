@@ -41,10 +41,10 @@ private struct TodoScenes: AppExtensionScene {
 
     @AppExtensionSceneBuilder var body: some AppExtensionScene {
         PrimitiveAppExtensionScene(id: TodoPages.listPanel, content: {
-            TodoListView(model: model)
+            TodoListView(model: model).noraTheme()
         }, onConnection: { service.accept(connection: $0) })
         PrimitiveAppExtensionScene(id: TodoPages.settingsPanel, content: {
-            TodoSettingsView(model: model)
+            TodoSettingsView(model: model).noraTheme()
         }, onConnection: { service.accept(connection: $0) })
     }
 }
@@ -117,7 +117,7 @@ private struct TodoListView: View {
                     .disabled(model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if let problem = model.problem {
-                Text(problem).foregroundStyle(.secondary)
+                Text(problem).foregroundStyle(NoraColor.textSecondary)
             }
             List(model.items) { item in
                 HStack {
@@ -125,23 +125,27 @@ private struct TodoListView: View {
                         Task { await model.toggle(item) }
                     } label: {
                         Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(item.done ? NoraColor.accent : NoraColor.textTertiary)
                     }
                     .buttonStyle(.plain)
                     Text(item.title)
                         .strikethrough(item.done)
-                        .foregroundStyle(item.done ? .secondary : .primary)
+                        .foregroundStyle(item.done ? NoraColor.textTertiary : NoraColor.textPrimary)
                 }
+                .listRowBackground(Color.clear)
                 .contextMenu {
                     Button("Delete", role: .destructive) { Task { await model.remove(item) } }
                 }
             }
+            .scrollContentBackground(.hidden)
             .overlay {
                 if model.items.isEmpty {
-                    Text("Nothing to do").foregroundStyle(.secondary)
+                    Text("Nothing to do").foregroundStyle(NoraColor.textSecondary)
                 }
             }
         }
         .padding(12)
+        .background(NoraColor.background)
         .frame(minWidth: 240, minHeight: 240)
     }
 }
@@ -160,10 +164,12 @@ private struct TodoSettingsView: View {
             Button("Clear Done") { Task { await model.clearDone() } }
                 .disabled(doneCount == 0)
             if let problem = model.problem {
-                Text(problem).foregroundStyle(.secondary)
+                Text(problem).foregroundStyle(NoraColor.textSecondary)
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(NoraColor.background)
         .frame(minWidth: 320, minHeight: 200)
     }
 }
