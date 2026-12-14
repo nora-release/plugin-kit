@@ -108,46 +108,66 @@ final class TodoModel {
 private struct TodoListView: View {
     @Bindable var model: TodoModel
 
+    private var canAdd: Bool {
+        !model.draft.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
                 TextField("Add a to-do", text: $model.draft)
                     .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.leading)
                     .onSubmit { Task { await model.add() } }
-                Button("Add") { Task { await model.add() } }
-                    .disabled(model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            if let problem = model.problem {
-                Text(problem).foregroundStyle(NoraColor.textSecondary)
-            }
-            List(model.items) { item in
-                HStack {
-                    Button {
-                        Task { await model.toggle(item) }
-                    } label: {
-                        Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(item.done ? NoraColor.accent : NoraColor.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                    Text(item.title)
-                        .strikethrough(item.done)
-                        .foregroundStyle(item.done ? NoraColor.textTertiary : NoraColor.textPrimary)
-                }
-                .listRowBackground(Color.clear)
-                .contextMenu {
-                    Button("Delete", role: .destructive) { Task { await model.remove(item) } }
+                NoraIconButton(accessibilityLabel: "Add", isDisabled: !canAdd, action: { Task { await model.add() } }) {
+                    Image(systemName: "plus")
+                        .font(.system(size: NoraIconButtonMetrics.compactIconSize, weight: .medium))
+                        .foregroundStyle(canAdd ? NoraColor.textPrimary : NoraColor.textTertiary)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .overlay {
-                if model.items.isEmpty {
-                    Text("Nothing to do").foregroundStyle(NoraColor.textSecondary)
-                }
-            }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            content
         }
-        .padding(12)
         .background(NoraColor.background)
         .frame(minWidth: 240, minHeight: 240)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let problem = model.problem {
+            NoraStatusView(problem)
+        } else if model.items.isEmpty {
+            NoraStatusView("Nothing to do")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(model.items) { item in
+                        row(item)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+
+    private func row(_ item: TodoItem) -> some View {
+        NoraSidebarRowButton(action: { Task { await model.toggle(item) } }) {
+            HStack(spacing: 8) {
+                Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(item.done ? NoraColor.accent : NoraColor.textTertiary)
+                    .frame(width: NoraSidebarMetrics.rowLeadingSize)
+                Text(item.title)
+                    .lineLimit(1)
+                    .strikethrough(item.done)
+                    .foregroundStyle(item.done ? NoraColor.textTertiary : NoraColor.textPrimary)
+            }
+        }
+        .contextMenu {
+            Button("Delete", role: .destructive) { Task { await model.remove(item) } }
+        }
     }
 }
 

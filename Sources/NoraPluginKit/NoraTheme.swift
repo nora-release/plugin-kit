@@ -117,6 +117,7 @@ public enum NoraColor {
 
     // Where a page sits: behind a sidebar panel or a settings page, and a settings section.
     public static var background: Color { named("background", fallback: Color(nsColor: .windowBackgroundColor)) }
+    public static var sidebarRowHighlight: Color { named("sidebarRowHighlight", fallback: Color(nsColor: .quaternaryLabelColor)) }
     public static var panel: Color { named("panel", fallback: Color(nsColor: .windowBackgroundColor)) }
     public static var formSection: Color { named("formSection", fallback: Color(nsColor: .controlBackgroundColor)) }
     public static var cardStroke: Color { named("cardStroke", fallback: Color(nsColor: .separatorColor)) }
