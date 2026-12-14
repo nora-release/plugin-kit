@@ -2,6 +2,7 @@ import ExtensionFoundation
 import ExtensionKit
 import Foundation
 import NoraPluginKit
+import NoraPluginUI
 import SwiftUI
 
 /// The Todo example's pages: the list in Nora's sidebar and its settings
@@ -158,18 +159,24 @@ private struct TodoSettingsView: View {
     }
 
     var body: some View {
-        Form {
-            LabeledContent("To-dos", value: "\(model.items.count)")
-            LabeledContent("Done", value: "\(doneCount)")
-            Button("Clear Done") { Task { await model.clearDone() } }
-                .disabled(doneCount == 0)
-            if let problem = model.problem {
-                Text(problem).foregroundStyle(NoraColor.textSecondary)
+        NoraSettingsPage {
+            Section {
+                LabeledContent("To-dos", value: "\(model.items.count)")
+                LabeledContent("Done", value: "\(doneCount)")
+            } header: {
+                Text("List")
+            } footer: {
+                if let problem = model.problem {
+                    Text(problem).foregroundStyle(NoraColor.textSecondary)
+                }
+            }
+            Section {
+                LabeledContent("Clear done to-dos") {
+                    Button("Clear Done") { Task { await model.clearDone() } }
+                        .disabled(doneCount == 0)
+                }
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .background(NoraColor.background)
         .frame(minWidth: 320, minHeight: 200)
     }
 }

@@ -83,8 +83,12 @@ public final class NoraThemeStore {
         self.theme = theme
     }
 
+    /// Nora's own colours, for Nora's views drawn with these controls: they
+    /// follow each window's appearance as Nora's colours do, ahead of `theme`.
+    @ObservationIgnored public var provider: (@MainActor (String) -> Color?)?
+
     func color(_ name: String) -> Color? {
-        theme?.colors[name]?.color
+        provider?(name) ?? theme?.colors[name]?.color
     }
 }
 
