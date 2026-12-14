@@ -1,0 +1,34 @@
+{
+  "apiVersion": 3,
+  "id": "com.nora.example.todo",
+  "name": "Todo",
+  "version": "0.1.0",
+  "description": "A to-do list Nora keeps for you, with a sidebar panel and a settings page.",
+  "runtime": {
+    "kind": "process",
+    "entry": "bin/todo"
+  },
+  "scope": "session",
+  "inject": ["nora.storage"],
+  "provides": ["com.nora.example.todo"],
+  "storage": {
+    "migrations": "db/todo"
+  },
+  "contributes": {
+    "agent.tools": [
+      {
+        "name": "add_todo",
+        "schema": "schemas/add_todo.json"
+      }
+    ],
+    "ui.panels": [
+      { "id": "list", "title": "Todo", "placement": "sidebar", "order": 300, "systemImage": "checklist" },
+      { "id": "settings", "title": "Todo", "placement": "settings", "group": "Productivity", "systemImage": "checklist" }
+    ]
+  },
+  "ui": {
+    "application": "ui/Todo.app",
+    "extensionBundleIdentifier": "com.nora.example.todo.pages",
+    "permissions": []
+  }
+}

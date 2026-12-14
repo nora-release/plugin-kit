@@ -169,6 +169,47 @@ draws, and each panel's `placement` says where Nora shows it:
 defaults to 1000, after Nora's own. `Examples/NativePlugin` and
 `templates/author` show a whole plugin.
 
+## A plugin with its own pages: the `.na` package
+
+A plugin's process and its pages travel as one `.na` file, one id, installed,
+turned on and off, updated and removed together. Its `nora-plugin.json` is a
+process plugin's (`apiVersion: 3`) with its pages in `contributes."ui.panels"`
+and a `ui` section naming the application they come in:
+
+```json
+"contributes": {
+  "ui.panels": [
+    { "id": "list", "title": "Todo", "placement": "sidebar", "order": 300 },
+    { "id": "settings", "title": "Todo", "placement": "settings", "group": "Productivity" }
+  ]
+},
+"ui": {
+  "application": "ui/Todo.app",
+  "extensionBundleIdentifier": "com.nora.example.todo.pages",
+  "permissions": []
+}
+```
+
+A settings page is listed in the `group` it names, one Nora makes when it has
+none of that name, else under Plugins. A page's scene id is the plugin's id, a
+dot, and the page's `id`. The page asks its own process with
+`host.callProcess(method, arguments:)`: Nora sends it to the service named
+after the plugin, and to no other plugin's.
+
+`scripts/package-na.sh` builds the pages, puts them in an application made
+from `NoraPluginShell`, signs both ad hoc (no Apple account) and packs the
+`.na`, printing its SHA-256:
+
+```sh
+scripts/package-na.sh --plugin <folder> --output <folder> \
+    --pages-package <swift package> --pages-product <product> --principal-class <Module.Class>
+```
+
+`Examples/Todo` is a whole one: a Go process keeping a list through
+`nora.storage` with an `add_todo` tool, and SwiftUI pages in the sidebar and
+settings. `Examples/Todo/build.sh` makes `.build/na/com.nora.example.todo-0.1.0.na`,
+which `nora plugin add <file>.na --trust` or Nora's Plugins page installs.
+
 ## Not here yet
 
 - The plugin manifest and its install and trust model

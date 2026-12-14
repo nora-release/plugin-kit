@@ -1,0 +1,9 @@
+{
+  "description": "Add an item to the person's to-do list.",
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "description": "What to do" }
+  },
+  "required": ["title"],
+  "additionalProperties": false
+}
