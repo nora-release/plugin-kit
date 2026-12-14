@@ -2,7 +2,8 @@ import ExtensionFoundation
 import Foundation
 
 /// Use the same service for scene connections and AppExtensionSceneConfiguration.configuration.
-/// The SDK negotiates `plugin.handshake`; Nora sends `plugin.ready` after authenticating the connection.
+/// The SDK negotiates `plugin.handshake`; Nora sends `plugin.ready` after authenticating the connection,
+/// then `plugin.theme` with its colours, which the SDK keeps in `NoraThemeStore` for `NoraColor`.
 public struct NoraPluginService: AppExtensionConfiguration {
     public nonisolated static let readyMethod = "plugin.ready"
     public typealias Handler = @Sendable (NoraPluginRequest, NoraPluginHostClient) async throws -> NoraPluginResponse
@@ -51,6 +52,22 @@ private final class NoraPluginEndpoint: NSObject, NoraPluginExtensionXPC, Sendab
                     let context = try request.parameters(as: NoraPluginConnectionContext.self)
                     try context.validate()
                     if try readiness.activate(context) { onConnect(host, context) }
+                    response = try NoraPluginResponse(result: true)
+                case NoraTheme.method:
+                    guard readiness.isReady else {
+                        throw NoraPluginValidationError.invalid("connection", "Nora has not completed authentication")
+                    }
+                    let theme = try request.parameters(as: NoraTheme.self)
+                    try theme.validate()
+                    await MainActor.run { NoraThemeStore.shared.update(theme) }
+                    response = try NoraPluginResponse(result: true)
+                case NoraProcessChange.method:
+                    guard readiness.isReady else {
+                        throw NoraPluginValidationError.invalid("connection", "Nora has not completed authentication")
+                    }
+                    let change = try request.parameters(as: NoraProcessChange.self)
+                    try change.validate()
+                    await MainActor.run { NoraProcessChanges.shared.record(change) }
                     response = try NoraPluginResponse(result: true)
                 default:
                     guard readiness.isReady else {
